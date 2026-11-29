@@ -55,6 +55,9 @@ public sealed class CatalogEntry
     public long SizeBytes { get; set; }
     public DateTime LastUsedUtc { get; set; }
     public bool Pinned { get; set; }
+
+    /// <summary>Explicitly added images stay in the library independently of recent mount history.</summary>
+    public bool InLibrary { get; set; }
 }
 
 public sealed class CatalogData
