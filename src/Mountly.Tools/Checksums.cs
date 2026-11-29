@@ -80,7 +80,7 @@ public static partial class Checksums
     /// Reads the expected digest for <paramref name="imagePath"/> from what the user gave: a hex digest, or a
     /// checksum file in GNU ("digest  name") or BSD ("SHA256 (name) = digest") style.
     /// </summary>
-    public static (ChecksumAlgorithm Algorithm, string Digest) ResolveExpected(string expected, string imagePath)
+    public static (ChecksumAlgorithm Algorithm, string Digest) ResolveExpected(string expected, string imagePath, bool requireFileNameMatch = false)
     {
         var text = expected.Trim();
         if (HexOnly().IsMatch(text))
@@ -90,19 +90,41 @@ public static partial class Checksums
         if (!File.Exists(text)) throw new FormatException("Enter a hex checksum or the path of a checksum file.");
         var name = Path.GetFileName(imagePath);
         var candidates = new List<(string Name, string Digest, ChecksumAlgorithm? Algorithm)>();
+        var isSidecar = new[] { ".sha256", ".sha1", ".md5" }.Any(extension =>
+            string.Equals(Path.GetFullPath(text), Path.GetFullPath(imagePath) + extension, StringComparison.OrdinalIgnoreCase));
         foreach (var line in File.ReadLines(text).Take(100_000))
         {
+            // A digest-only file is unambiguous when its name identifies this exact image.
+            var raw = line.Trim();
+            if (isSidecar && HexOnly().IsMatch(raw) && FromDigestLength(raw.Length) is { } sidecarAlgorithm)
+                return (sidecarAlgorithm, raw.ToLowerInvariant());
             if (Bsd().Match(line) is { Success: true } bsd)
                 candidates.Add((bsd.Groups["name"].Value, bsd.Groups["digest"].Value, Parse(bsd.Groups["algo"].Value)));
             else if (Gnu().Match(line) is { Success: true } gnu)
                 candidates.Add((gnu.Groups["name"].Value.Trim(), gnu.Groups["digest"].Value, null));
         }
 
-        var pick = candidates.FirstOrDefault(c => string.Equals(Path.GetFileName(c.Name), name, StringComparison.OrdinalIgnoreCase));
-        if (pick.Digest is null && candidates.Count == 1) pick = candidates[0];
+        // Batch manifests can contain identically named files in different folders. Match their paths
+        // relative to the manifest, rather than accidentally verifying against another file's digest.
+        var manifestFolder = Path.GetDirectoryName(Path.GetFullPath(text))!;
+        var fullImage = Path.GetFullPath(imagePath);
+        var pick = candidates.FirstOrDefault(c => requireFileNameMatch
+            ? ManifestPathMatches(manifestFolder, c.Name, fullImage)
+            : string.Equals(Path.GetFileName(c.Name), name, StringComparison.OrdinalIgnoreCase));
+        if (!requireFileNameMatch && pick.Digest is null && candidates.Count == 1) pick = candidates[0];
         if (pick.Digest is null) throw new FormatException($"The checksum file has no entry for '{name}'.");
         var algorithm = pick.Algorithm ?? FromDigestLength(pick.Digest.Length) ?? throw new FormatException("Unrecognised checksum length.");
         return (algorithm, pick.Digest.ToLowerInvariant());
+    }
+
+    private static bool ManifestPathMatches(string folder, string name, string image)
+    {
+        try
+        {
+            return string.Equals(Path.GetFullPath(Path.Combine(folder, name.Replace('/', Path.DirectorySeparatorChar)
+                .Replace('\\', Path.DirectorySeparatorChar))), image, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
     }
 
     public static async Task<ChecksumMatch> VerifyAsync(string imagePath, string expected, IProgress<(long Done, long Total)>? progress = null,

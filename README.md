@@ -38,6 +38,8 @@ Until releases are code signed, SmartScreen asks you to confirm ("More info" →
 | Formats | **ISO**, **VHD**, **VHDX** mount natively. **BIN/CUE** (Mode 1/Mode 2, 2048/2336/2352/2448-byte sectors), **NRG** (Nero v1/v2, DAO/TAO), **MDS/MDF** (Alcohol 120%), **CCD/IMG** (CloneCD) and raw **BIN/IMG** data tracks mount through an ISO converted on the fly |
 | Everywhere | Drag images onto the window. A tray menu lists mounted drives and ejects them. Optional Explorer entries add “Mount with Mountly”, “Convert to ISO” and “Verify checksum” on image files, “Create ISO with Mountly” on folders, and Mountly in each image type's “Open with” list. They never change your default app for `.iso` |
 | Tools | **Create ISO** from a folder (ISO 9660 + Joliet, optional El Torito boot image). **Convert** to ISO. **Browse** an image's files and extract them without mounting. **Verify** MD5/SHA-1/SHA-256 against a value or a `SHA256SUMS` file. **Disc to ISO** copies a data CD/DVD/BD, retrying unreadable sectors |
+| Image library | Add files or import folders, optionally including subfolders. Imported images stay saved independently of recent mount history. Search, filter by format, sort, pin favourites, and locate moved files |
+| Batch verification | Select multiple images and verify them in a queue. Find checksum files beside each image or choose a shared manifest; track progress, cancel, retry unfinished checks, and copy the results |
 | CLI | `mountly-cli` does all of the above from scripts. Run `mountly-cli --help` |
 | Look | Light and dark themes following Windows, with the spinning iridescent disc as a busy indicator |
 
@@ -65,6 +67,25 @@ mountly-cli rip D: disc.iso
 ```
 
 Exit codes: `0` ok, `1` error, `2` usage, `3` needs administrator rights, `4` checksum mismatch.
+
+### Library and batch verification
+
+On **Images**, use **Add images** or **Import folder** to build a persistent library. Folder imports
+skip inaccessible folders and links/junctions. Mounts still contribute to the recent list (up to 50
+unpinned images that have not been explicitly added). Search and format filters combine; pinned images
+stay first within each sort order. For a missing image, open its **More** menu and choose **Locate missing file**.
+
+Select rows with Ctrl/Shift or **Select all**, then choose **Verify selected**. By default, Mountly looks
+beside each image for `.sha256`, `.sha1`, or `.md5` sidecars and common manifests such as `SHA256SUMS`.
+Use **Choose** in Batch verification to select a shared manifest, or **Auto** to return to discovery.
+Shared manifests match image paths relative to the manifest's folder, including subfolders. GNU and BSD
+checksum formats are supported, as are digest-only sidecars named after the image (`disc.iso.sha256`).
+
+Expand **Results** for each file's outcome. Missing checksums are reported separately from mismatches;
+they never count as successful verification. **Cancel** stops the queue, **Retry unfinished** checks
+every result that did not match, and **Copy results** copies a text report. Results last for the current
+app session. Checksums apply to each listed file; checking a CUE/MDS/CCD descriptor does not verify its
+companion data files—select those files too when they have published checksums.
 
 ## How it works
 
